@@ -1,0 +1,615 @@
+<!DOCTYPE html>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>互動課堂管理平台</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin:0; font-family: 'Noto Sans TC', sans-serif; background:#f4f7fb; color:#1f2937; }
+    header { padding: 18px 24px; background:#6b7280; color:#fff; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; }
+    header h1 { margin:0; font-size:1.5rem; }
+    .tabs { display:flex; gap:10px; flex-wrap:wrap; }
+    .tab-btn { border:none; padding:10px 16px; border-radius:999px; cursor:pointer; background:#fff; color:#6b7280; font-weight:600; transition:.2s; }
+    .tab-btn.active, .tab-btn:hover { background:#4b5563; color:#fff; }
+    main { max-width:1180px; margin:24px auto; padding:0 16px; }
+    .panel { background:#fff; border-radius:18px; box-shadow:0 10px 30px rgba(15,23,42,.08); padding:24px; margin-bottom:24px; }
+    .panel h2 { margin-top:0; }
+    .grid { display:grid; gap:20px; }
+    .grid-2 { grid-template-columns:1fr 1fr; }
+    .input-group { margin-bottom:16px; }
+    .input-group label { display:block; margin-bottom:8px; font-weight:600; }
+    textarea, input, select { width:100%; border:1px solid #cbd5e1; border-radius:12px; padding:12px; background:#f8fafc; font-size:0.95rem; }
+    button { border:none; border-radius:12px; padding:10px 16px; cursor:pointer; transition:.2s ease; }
+    button.primary { background:#6b7280; color:#fff; }
+    button.secondary { background:#e2e8f0; color:#1f2937; }
+    button.accent { background:#0f766e; color:#fff; }
+    button.danger { background:#b91c1c; color:#fff; }
+    .tag { display:inline-flex; align-items:center; gap:8px; border-radius:999px; padding:8px 12px; background:#e0f2fe; color:#024e7a; font-size:.9rem; margin-right:8px; margin-bottom:8px; }
+    .pill { background:#f8fafc; border:1px solid #cbd5e1; color:#1f2937; }
+    .list-card { background:#f8fafc; border-radius:14px; padding:16px; }
+    .drawn-row, .question-card, .poll-card { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 0; border-bottom:1px solid #e2e8f0; }
+    .drawn-row:last-child, .question-card:last-child, .poll-card:last-child { border-bottom:none; }
+
+    /* 小組記分板專用樣式 - 同步自 Scoreboard.vue */
+    .score-item { display: flex; align-items: center; padding: 15px; margin-bottom: 10px; background-color: #262626; border: 1px solid #3d3d3d; border-radius: 8px; transition: all 0.3s ease; }
+    .rank-first { background-color: #2d2d2d; border-color: #888888; box-shadow: 0 0 15px rgba(255, 255, 255, 0.05); }
+    .rank-badge { width: 30px; height: 30px; background-color: #555555; color: #fff; border-radius: 50%; display: flex; justify-content: center; align-items: center; margin-right: 15px; font-size: 0.9rem; }
+    .group-info { flex-grow: 1; }
+    .group-name { font-weight: 500; color: #ffffff; margin-right: 10px; }
+    .score-display { font-weight: bold; color: #ffffff; }
+    .action-buttons { margin-right: 15px; }
+    .action-buttons button { 
+      margin-right: 5px; 
+      padding: 6px 12px; 
+      border: 1px solid #555; 
+      background-color: #1a1a1a; 
+      color: #ffffff; 
+      cursor: pointer; 
+      border-radius: 4px; 
+      transition: 0.2s; 
+    }
+    .action-buttons button:hover { background-color: #ffffff; color: #1a1a1a; border-color: #ffffff; }
+
+    .badge { padding:4px 10px; border-radius:999px; background:#fde68a; color:#92400e; font-size:.8rem; }
+    .alert { padding:12px 16px; border-radius:14px; background:#fef3c7; color:#92400e; margin-top:16px; }
+    .flash { animation: flash 1s infinite alternate; }
+    @keyframes flash { from { background:#fde68a; } to { background:#f59e0b; } }
+    .option-grid { display:grid; gap:10px; }
+    .vote-summary { display:grid; gap:8px; margin-top:12px; }
+    .bar { height:12px; border-radius:999px; background:#6b7280; }
+    .footer-note { font-size:.95rem; color:#475569; margin-top:10px; }
+    @media(max-width:900px) { .grid-2 { grid-template-columns:1fr; } }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <header>
+      <div>
+        <h1>互動課堂管理與測驗平台</h1>
+        <p class="footer-note">整合抽籤、計分、計時與數位測驗，可即時作答與教師投票。</p>
+      </div>
+      <div class="tabs">
+        <button class="tab-btn" :class="{active: activePage === 'tools'}" @click="activePage='tools'">課堂互動工具箱</button>
+        <button class="tab-btn" :class="{active: activePage === 'exam'}" @click="activePage='exam'">數位測驗系統</button>
+      </div>
+    </header>
+
+    <main>
+      <section v-if="activePage==='tools'">
+        <div class="panel">
+          <h2>1. 隨機抽籤機</h2>
+          <div class="grid grid-2">
+            <div class="input-group">
+              <label>匯入名單（每筆姓名換行或用逗號分隔）</label>
+              <textarea rows="5" v-model="lotteryInput" placeholder="張三, 李四, 王五"></textarea>
+            </div>
+            <div class="input-group">
+              <label>抽籤設定</label>
+              <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+                <button class="primary" @click="loadNames">載入名單</button>
+                <button class="secondary" @click="clearLottery">清除</button>
+                <label class="pill"><input type="checkbox" v-model="excludeDrawn" /> 排除已抽中</label>
+              </div>
+              <div class="footer-note">目前名單：{{ names.length }} 位學生 / 已抽中 {{ drawnHistory.length }} 次</div>
+            </div>
+          </div>
+          <div class="grid grid-2" style="align-items:stretch; gap:18px; margin-top:20px;">
+            <div class="list-card">
+              <h3>抽籤結果</h3>
+              <div style="min-height:60px; display:flex; align-items:center; justify-content:center; font-size:1.35rem; font-weight:700; color:#1f2937;" :class="{'flash': isDrawing}">{{ currentWinner || '按下「開始抽籤」' }}</div>
+              <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:12px;">
+                <button class="accent" @click="drawName" :disabled="names.length===0 || isDrawing">開始抽籤</button>
+                <button class="secondary" @click="resetLottery" :disabled="names.length===0">重置抽籤池</button>
+              </div>
+            </div>
+            <div class="list-card">
+              <h3>已抽中紀錄</h3>
+              <div v-if="drawnHistory.length===0" class="footer-note">尚無抽籤結果</div>
+              <div v-else>
+                <div class="drawn-row" v-for="(item, index) in drawnHistory.slice().reverse()" :key="index">
+                  <div>{{ item.name }}</div>
+                  <div class="badge">{{ item.time }}</div>
+                </div>
+              </div>
+              <button class="secondary" style="margin-top:14px;" @click="drawnHistory=[]">清除紀錄</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h2>2. 小組競賽記分板</h2>
+          <div class="grid grid-2">
+            <div class="input-group">
+              <label>計時器自訂秒數</label>
+              <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+                <input type="number" min="5" v-model.number="customSeconds" style="width: 100px;" />
+                <button class="primary" @click="setTimerCustom">設定</button>
+              </div>
+              <div style="margin: 20px 0;"></div>
+              <label>小組名稱（用逗號分隔）</label>
+              <input v-model="groupNamesInput" placeholder="第一組, 第二組, 第三組" />
+            </div>
+            <div class="input-group">
+              <label>紀分控制</label>
+              <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+                <button class="primary" @click="createGroups">建立小組</button>
+                <button class="secondary" @click="resetGroups">重設分數</button>
+              </div>
+
+              <div class="footer-note">共 {{ groups.length }} 組 / 自動排序顯示領先小組。</div>
+            </div>
+          </div>
+          <div class="list-card">
+            <h3>小組成績</h3>
+            <div v-if="groups.length===0" class="footer-note">請先建立小組名稱</div>
+            <div v-else>
+              <div class="score-item" v-for="(group, index) in sortedGroups" :key="group.id" :class="{ 'rank-first': index === 0 }">
+                <div class="action-buttons">
+                  <button @click="changeScore(group, 1)" class="btn-plus">+1</button>
+                  <button @click="changeScore(group, 5)" class="btn-plus">+5</button>
+                  <button @click="changeScore(group, -1)" class="btn-minus">-1</button>
+                </div>
+                <div class="rank-badge">{{ index + 1 }}</div>
+                <div class="group-info">
+                  <span class="group-name">{{ group.name }}</span>
+                  <span class="score-display">{{ group.score }} 分</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h2>3. 小組報告計時器</h2>
+          <div class="grid grid-2">
+            <div class="input-group">
+              <label>常用時間</label>
+              <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                <button class="secondary" @click="setTimerMinutes(3)">3 分</button>
+                <button class="secondary" @click="setTimerMinutes(5)">5 分</button>
+                <button class="secondary" @click="setTimerMinutes(10)">10 分</button>
+              </div>
+            </div>
+            <div class="input-group">
+              <label>自訂秒數</label>
+              <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+                <input type="number" min="5" v-model.number="customSeconds" />
+                <button class="primary" @click="setTimerCustom">設定</button>
+              </div>
+            </div>
+          </div>
+          <div class="list-card" :class="{'flash': timerAlert}">
+            <h3>倒數時間</h3>
+            <div style="font-size:2rem; font-weight:700; text-align:center; margin:18px 0;">{{ formattedTime }}</div>
+            <div style="display:flex; gap:12px; flex-wrap:wrap; justify-content:center;">
+              <button class="accent" @click="startTimer" :disabled="timerRunning || remainingSeconds===0">開始</button>
+              <button class="secondary" @click="pauseTimer" :disabled="!timerRunning">暫停</button>
+              <button class="danger" @click="resetTimer">重設</button>
+            </div>
+            <div class="footer-note">時間到會顯示提示，剩餘 5 秒內會閃爍提醒。</div>
+          </div>
+        </div>
+      </section>
+
+      <section v-if="activePage==='exam'">
+        <div class="panel">
+          <h2>4. 互動測驗卷</h2>
+          <div class="footer-note">本測驗包含單選、多選與是非題，提交後立即自動閱卷與解析。</div>
+          <div class="list-card" v-for="(q, index) in questions" :key="q.id" class="question-card">
+            <div>
+              <h3>{{ index + 1 }}. {{ q.title }}</h3>
+              <p class="footer-note">類型：{{ q.typeLabel }}</p>
+            </div>
+            <div class="option-grid">
+              <label v-for="(option, optIndex) in q.options" :key="optIndex" style="display:block; padding:10px; border:1px solid #cbd5e1; border-radius:14px; background:#fff; cursor:pointer;">
+                <input v-if="q.type==='single' || q.type==='tf'" type="radio" :name="'q' + q.id" :value="option.value" v-model="q.answer" style="margin-right:8px;" />
+                <input v-else type="checkbox" :value="option.value" v-model="q.answer" style="margin-right:8px;" />
+                <strong>{{ option.label }}</strong>
+                <span style="display:block; color:#475569; margin-top:4px;">{{ option.text }}</span>
+              </label>
+            </div>
+            <div v-if="submitted" style="margin-top:12px; padding:14px; border-radius:14px; background:#f8fafc;">
+              <div><strong>答案：</strong>{{ q.correctText }}</div>
+              <div><strong>解析：</strong> {{ q.explanation }}</div>
+              <div :class="{'badge': true, 'accent': q.isCorrect, 'secondary': !q.isCorrect}" style="margin-top:8px;">回答：{{ q.isCorrect ? '正確' : '錯誤' }}</div>
+            </div>
+          </div>
+          <button class="primary" style="margin-top:20px;" @click="submitExam">提交閱卷</button>
+          <div v-if="submitted" class="alert" style="margin-top:18px;">
+            共 {{ totalScore }} / {{ maxScore }} 分；正確 {{ correctCount }} / {{ questions.length }} 題。
+          </div>
+        </div>
+
+        <div class="panel">
+          <h2>5. 即時投票 / Q&A</h2>
+          <div class="grid grid-2">
+            <div class="input-group">
+              <label>教師發起問題</label>
+              <input v-model="pollQuestion" placeholder="請輸入投票題目" />
+            </div>
+            <div class="input-group">
+              <label>選項（用逗號分隔）</label>
+              <input v-model="pollOptionsInput" placeholder="A, B, C" />
+            </div>
+          </div>
+          <button class="accent" @click="launchPoll">發起投票</button>
+          <div v-if="pollActive" class="list-card poll-card">
+            <h3>投票題目：{{ pollQuestion }}</h3>
+            <div v-for="(option, idx) in pollOptions" :key="idx" style="display:flex; align-items:center; gap:12px; margin-top:10px;">
+              <button class="secondary" @click="vote(idx)">{{ option }}</button>
+              <div>{{ pollCounts[idx] }} 票</div>
+            </div>
+            <div class="vote-summary">
+              <div v-for="(count, idx) in pollCounts" :key="idx">
+                <div class="footer-note">{{ pollOptions[idx] }}: {{ count }} 票</div>
+                <div class="bar" :style="{width: pollTotal > 0 ? (count / pollTotal * 100) + '%': '5%'}"></div>
+              </div>
+            </div>
+            <div class="footer-note">即時投票可協助教師快速了解學生意見。</div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+  <script>
+    const { createApp, ref, computed, onMounted, watch } = Vue;
+
+    createApp({
+      setup() {
+        const activePage = ref('tools');
+        const lotteryInput = ref('張三, 李四, 王五, 小明, 小華');
+        const names = ref([]);
+        const drawnHistory = ref([]);
+        const currentWinner = ref('');
+        const excludeDrawn = ref(true);
+        const isDrawing = ref(false);
+
+        const groupNamesInput = ref('第一組, 第二組, 第三組');
+        const groups = ref([]);
+
+        const customSeconds = ref(180);
+        const remainingSeconds = ref(0);
+        const timerRunning = ref(false);
+        const timerId = ref(null);
+        const timerAlert = ref(false);
+
+        let audioCtx = null; // 統一管理音效引擎
+
+        const questions = ref([
+          {
+            id: 1,
+            title: '下列哪項是 Vue 3 的響應式 API？',
+            type: 'single',
+            typeLabel: '單選題',
+            options: [
+              { value: 'reactive', label: 'A', text: 'reactive' },
+              { value: 'useState', label: 'B', text: 'useState' },
+              { value: 'setState', label: 'C', text: 'setState' }
+            ],
+            answer: '',
+            correct: ['reactive'],
+            explanation: 'Vue 3 使用 reactive 與 ref 建立響應式狀態。'
+          },
+          {
+            id: 2,
+            title: '以下哪兩項可用於多選題？',
+            type: 'multi',
+            typeLabel: '複選題',
+            options: [
+              { value: 'v-if', label: 'A', text: 'v-if' },
+              { value: 'v-for', label: 'B', text: 'v-for' },
+              { value: 'v-model', label: 'C', text: 'v-model' }
+            ],
+            answer: [],
+            correct: ['v-if', 'v-model'],
+            explanation: 'v-if 與 v-model 都是 Vue 中常用的指令。'
+          },
+          {
+            id: 3,
+            title: '是非題：Vue 的單向資料流是否成立？',
+            type: 'tf',
+            typeLabel: '是非題',
+            options: [
+              { value: 'true', label: '是', text: 'Vue 的 props 傳遞是一種單向資料流。' },
+              { value: 'false', label: '否', text: 'Vue props 不是單向資料流。' }
+            ],
+            answer: '',
+            correct: ['true'],
+            explanation: 'Vue 的 props 資料只能由父元件傳入子元件，因此是單向資料流。'
+          },
+          {
+            id: 4,
+            title: '若要保留頁面重新整理後的積分資料，應該使用下列何者？',
+            type: 'single',
+            typeLabel: '單選題',
+            options: [
+              { value: 'sessionStorage', label: 'A', text: 'sessionStorage' },
+              { value: 'localStorage', label: 'B', text: 'localStorage' },
+              { value: 'cookie', label: 'C', text: 'cookie' }
+            ],
+            answer: '',
+            correct: ['localStorage'],
+            explanation: 'localStorage 可在重新整理後保留資料。'
+          }
+        ]);
+        const submitted = ref(false);
+        const totalScore = ref(0);
+        const maxScore = ref(questions.value.length * 5);
+        const correctCount = ref(0);
+
+        const pollQuestion = ref('今天想討論哪個主題？');
+        const pollOptionsInput = ref('互動教學, 測驗卷, 小組報告');
+        const pollOptions = ref([]);
+        const pollCounts = ref([]);
+        const pollActive = ref(false);
+
+        const formattedTime = computed(() => {
+          const min = Math.floor(remainingSeconds.value / 60).toString().padStart(2, '0');
+          const sec = (remainingSeconds.value % 60).toString().padStart(2, '0');
+          return `${min}:${sec}`;
+        });
+
+        const sortedGroups = computed(() => {
+          return [...groups.value].sort((a, b) => b.score - a.score);
+        });
+
+        const loadNames = () => {
+          const raw = lotteryInput.value.replace(/\r/g, ',');
+          names.value = raw.split(/[\n,]+/).map(name => name.trim()).filter(Boolean);
+          currentWinner.value = '';
+          saveState();
+        };
+
+        const clearLottery = () => {
+          lotteryInput.value = '';
+          names.value = [];
+          currentWinner.value = '';
+          drawnHistory.value = [];
+          saveState();
+        };
+
+        const drawName = () => {
+          if (!names.value.length || isDrawing.value) return;
+          isDrawing.value = true;
+          
+          const candidates = [...names.value];
+          let count = 0;
+          const totalSteps = 25 + Math.floor(Math.random() * 10); // 隨機跳轉次數，增加不確定性
+          let currentDelay = 40; // 初始極速跳轉延遲 (毫秒)
+
+          const roll = () => {
+            // 隨機選一個名字顯示，模擬滾動
+            const randomIndex = Math.floor(Math.random() * candidates.length);
+            currentWinner.value = candidates[randomIndex];
+            count++;
+
+            if (count < totalSteps) {
+              // 關鍵：延遲時間隨著次數增加（變慢）
+              // 使用二次方或倍率讓最後幾下的「阻力感」更明顯
+              currentDelay += (count / totalSteps) * 40; 
+              setTimeout(roll, currentDelay);
+            } else {
+              // 滾動結束，確認最終得獎者
+              const winner = currentWinner.value;
+              drawnHistory.value.push({ 
+                name: winner, 
+                time: new Date().toLocaleTimeString() 
+              });
+              if (excludeDrawn.value) {
+                names.value = names.value.filter(n => n !== winner);
+              }
+              isDrawing.value = false;
+              saveState();
+            }
+          };
+
+          roll();
+        };
+
+        const resetLottery = () => {
+          loadNames();
+          drawnHistory.value = [];
+          currentWinner.value = '';
+        };
+
+        const createGroups = () => {
+          const list = groupNamesInput.value.split(',').map(n => n.trim()).filter(Boolean);
+          groups.value = list.map((name, idx) => ({ id: idx + 1, name, score: 0 }));
+          saveState();
+        };
+
+        const resetGroups = () => {
+          groups.value = groups.value.map(group => ({ ...group, score: 0 }));
+          saveState();
+        };
+
+        const changeScore = (group, delta) => {
+          group.score += delta;
+          saveState();
+        };
+
+        const setTimerMinutes = (minutes) => {
+          remainingSeconds.value = minutes * 60;
+          timerAlert.value = false;
+        };
+
+        const setTimerCustom = () => {
+          remainingSeconds.value = Math.max(5, customSeconds.value);
+          timerAlert.value = false;
+        };
+
+        const startTimer = () => {
+          if (timerRunning.value || remainingSeconds.value === 0) return;
+          playBeep(0, 0); // 關鍵：在使用者點擊按鈕的當下先「解鎖」音效權限
+          timerRunning.value = true;
+          timerId.value = setInterval(() => {
+            remainingSeconds.value -= 1;
+            timerAlert.value = remainingSeconds.value <= 5;
+
+            // 倒數音效：最後 5 秒每秒嗶一聲 (低音)
+            if (remainingSeconds.value <= 5 && remainingSeconds.value > 0) {
+              playBeep(440, 0.1);
+            }
+
+            if (remainingSeconds.value === 0) {
+              clearInterval(timerId.value);
+              timerRunning.value = false;
+              playBeep(880, 0.5); // 時間到：高音長嗶聲
+            }
+          }, 1000);
+        };
+
+        const pauseTimer = () => {
+          timerRunning.value = false;
+          clearInterval(timerId.value);
+        };
+
+        const resetTimer = () => {
+          pauseTimer();
+          remainingSeconds.value = customSeconds.value;
+          timerAlert.value = false;
+        };
+
+        const playBeep = (freq = 520, duration = 0.12) => {
+          try {
+            if (!audioCtx) {
+              audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            if (audioCtx.state === 'suspended') {
+              audioCtx.resume();
+            }
+            if (freq === 0) return; // 僅解鎖不發聲
+
+            const oscillator = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+            
+            oscillator.type = 'sine';
+            oscillator.frequency.setValueAtTime(freq, audioCtx.currentTime);
+            gainNode.gain.setValueAtTime(0.3, audioCtx.currentTime); // 設置音量
+            
+            oscillator.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+            oscillator.start();
+            oscillator.stop(audioCtx.currentTime + duration);
+          } catch (error) {
+            console.warn('Audio not supported', error);
+          }
+        };
+
+        const submitExam = () => {
+          let score = 0;
+          let correct = 0;
+          questions.value.forEach(q => {
+            const selected = Array.isArray(q.answer) ? [...q.answer].sort() : [q.answer];
+            const answerKey = q.correct.slice().sort();
+            const isCorrect = selected.length && selected.join(',') === answerKey.join(',');
+            q.isCorrect = isCorrect;
+            q.correctText = q.correct.map(v => {
+              const option = q.options.find(o => o.value === v);
+              return option ? option.label : v;
+            }).join(', ');
+            if (isCorrect) {
+              score += 5;
+              correct += 1;
+            }
+          });
+          totalScore.value = score;
+          correctCount.value = correct;
+          submitted.value = true;
+        };
+
+        const launchPoll = () => {
+          const options = pollOptionsInput.value.split(',').map(item => item.trim()).filter(Boolean);
+          if (!pollQuestion.value || options.length === 0) return;
+          pollOptions.value = options;
+          pollCounts.value = options.map(() => 0);
+          pollActive.value = true;
+        };
+
+        const vote = (idx) => {
+          if (!pollActive.value) return;
+          pollCounts.value[idx] += 1;
+        };
+
+        const saveState = () => {
+          localStorage.setItem('interactive-classroom-state', JSON.stringify({
+            names: names.value,
+            drawnHistory: drawnHistory.value,
+            groups: groups.value,
+            groupNamesInput: groupNamesInput.value,
+            lotteryInput: lotteryInput.value
+          }));
+        };
+
+        onMounted(() => {
+          const saved = localStorage.getItem('interactive-classroom-state');
+          if (saved) {
+            try {
+              const data = JSON.parse(saved);
+              names.value = data.names || [];
+              drawnHistory.value = data.drawnHistory || [];
+              groups.value = data.groups || [];
+              groupNamesInput.value = data.groupNamesInput || groupNamesInput.value;
+              lotteryInput.value = data.lotteryInput || lotteryInput.value;
+            } catch (e) {
+              console.warn('載入本機資料失敗', e);
+            }
+          }
+          if (remainingSeconds.value === 0) {
+            remainingSeconds.value = customSeconds.value;
+          }
+          pollOptions.value = pollOptionsInput.value.split(',').map(item => item.trim()).filter(Boolean);
+          pollCounts.value = pollOptions.value.map(() => 0);
+        });
+
+        watch([names, drawnHistory, groups], saveState, { deep: true });
+
+        return {
+          activePage,
+          lotteryInput,
+          names,
+          drawnHistory,
+          currentWinner,
+          excludeDrawn,
+          isDrawing,
+          groupNamesInput,
+          groups,
+          customSeconds,
+          remainingSeconds,
+          timerRunning,
+          timerAlert,
+          formattedTime,
+          sortedGroups,
+          questions,
+          submitted,
+          totalScore,
+          maxScore,
+          correctCount,
+          pollQuestion,
+          pollOptionsInput,
+          pollOptions,
+          pollCounts,
+          pollActive,
+          loadNames,
+          clearLottery,
+          drawName,
+          resetLottery,
+          createGroups,
+          resetGroups,
+          changeScore,
+          setTimerMinutes,
+          setTimerCustom,
+          startTimer,
+          pauseTimer,
+          resetTimer,
+          submitExam,
+          launchPoll,
+          vote
+        };
+      }
+    }).mount('#app');
+  </script>
+</body>
+</html>
